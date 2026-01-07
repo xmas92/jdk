@@ -32,6 +32,7 @@
 #include "gc/z/zVirtualMemory.hpp"
 #include "memory/allocation.hpp"
 #include "oops/oopsHierarchy.hpp"
+#include "runtime/atomic.hpp"
 
 class ZGeneration;
 class ZMultiPartitionTracker;
@@ -44,15 +45,15 @@ private:
   const ZPageType               _type;
   ZGenerationId                 _generation_id;
   ZPageAge                      _age;
-  uint32_t                      _seqnum;
-  uint32_t                      _seqnum_other;
+  Atomic<uint32_t>              _seqnum;
+  Atomic<uint32_t>              _seqnum_other;
   const uint32_t                _single_partition_id;
   const ZVirtualMemory          _virtual;
-  volatile zoffset_end          _top;
+  Atomic<zoffset_end>           _top;
   ZLiveMap                      _livemap;
   ZRememberedSet                _remembered_set;
   ZMultiPartitionTracker* const _multi_partition_tracker;
-  volatile bool                 _relocate_promoted;
+  Atomic<bool>                  _relocate_promoted;
   uint32_t                      _relocation_target_ref_count;
 
   const char* type_to_string() const;

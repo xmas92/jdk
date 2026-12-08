@@ -29,8 +29,5 @@
 
 const size_t ZPointerLoadShift = 16;
 
-size_t ZPlatformAddressOffsetBits();
-size_t ZPlatformAddressHeapBaseShift();
-
 #endif // CPU_S390_GC_Z_ZADDRESS_S390_HPP
 

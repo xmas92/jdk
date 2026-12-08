@@ -117,8 +117,8 @@ void ZGlobalsPointers::set_heap_limits(uintptr_t heap_base, uintptr_t heap_upper
   ZAddressHeapBase = heap_base;
   ZAddressHeapBaseShift = (size_t)log2i_exact(heap_base);
 
-  z_on_error_capture_64_5(ZAddressHeapBaseShift, ZAddressHeapBaseMaxShift, ZAddressPlatformHeapBaseMaxShift,
-                          ZAddressHeapBaseMinShift, ZAddressMaxHeapRequiredHeapBaseShift);
+  z_on_error_capture_64(ZAddressHeapBaseShift, ZAddressHeapBaseMaxShift, ZAddressPlatformHeapBaseMaxShift,
+                        ZAddressHeapBaseMinShift, ZAddressMaxHeapRequiredHeapBaseShift);
 
   validate_heap_base_shift(ZAddressHeapBaseShift);
 
@@ -129,7 +129,7 @@ void ZGlobalsPointers::set_heap_limits(uintptr_t heap_base, uintptr_t heap_upper
   ZAddressOffsetUpperLimit = heap_upper_limit - heap_base;
 
   {
-    z_on_error_capture_64_3(ZAddressHeapBase, ZAddressOffsetMax, ZAddressOffsetUpperLimit);
+    z_on_error_capture_64(ZAddressHeapBase, ZAddressOffsetMax, ZAddressOffsetUpperLimit);
 
     assert(ZAddressOffsetUpperLimit <= ZAddressOffsetMax,
         "Unexpected ZAddressOffsetUpperLimit: " PTR_FORMAT " ZAddressOffsetMax: " PTR_FORMAT,

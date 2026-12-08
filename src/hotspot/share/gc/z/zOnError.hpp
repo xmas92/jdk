@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2025, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -41,31 +41,23 @@
 #define z_expand_format_64_5(first, ...) z_expand_format_64_1(first) z_expand_format_64_4(__VA_ARGS__)
 #define z_expand_format_64_6(first, ...) z_expand_format_64_1(first) z_expand_format_64_5(__VA_ARGS__)
 
-#define z_on_error_capture_64(N, ...)                  \
-  OnVMError on_error([&](outputStream* st) {           \
-    st->print("Captured: "                             \
-              z_expand_format_64_##N(__VA_ARGS__),     \
-              z_expand_64_##N(__VA_ARGS__));           \
+// Select the expansion for one through six captured expressions.
+#define z_select_expand(prefix, _1, _2, _3, _4, _5, _6, N, ...) prefix##N
+
+#define z_expand_64(...) z_select_expand(z_expand_64_, __VA_ARGS__, 6, 5, 4, 3, 2, 1, 0)(__VA_ARGS__)
+#define z_expand_format_64(...) z_select_expand(z_expand_format_64_, __VA_ARGS__, 6, 5, 4, 3, 2, 1, 0)(__VA_ARGS__)
+
+#define z_on_error_capture_64(...)                  \
+  OnVMError on_error([&](outputStream* st) {        \
+    st->print("Captured: "                          \
+              z_expand_format_64(__VA_ARGS__),      \
+              z_expand_64(__VA_ARGS__));            \
   })
 
-#define z_on_error_capture_64_1(...) z_on_error_capture_64(1, __VA_ARGS__)
-#define z_on_error_capture_64_2(...) z_on_error_capture_64(2, __VA_ARGS__)
-#define z_on_error_capture_64_3(...) z_on_error_capture_64(3, __VA_ARGS__)
-#define z_on_error_capture_64_4(...) z_on_error_capture_64(4, __VA_ARGS__)
-#define z_on_error_capture_64_5(...) z_on_error_capture_64(5, __VA_ARGS__)
-#define z_on_error_capture_64_6(...) z_on_error_capture_64(6, __VA_ARGS__)
-
 #ifdef ASSERT
-#define z_assert_capture_64(N, ...) z_on_error_capture_64(N, __VA_ARGS__)
+#define z_assert_capture_64(...) z_on_error_capture_64(__VA_ARGS__)
 #else
-#define z_assert_capture_64(N, ...)
+#define z_assert_capture_64(...)
 #endif
-
-#define z_assert_capture_64_1(...) z_assert_capture_64(1, __VA_ARGS__)
-#define z_assert_capture_64_2(...) z_assert_capture_64(2, __VA_ARGS__)
-#define z_assert_capture_64_3(...) z_assert_capture_64(3, __VA_ARGS__)
-#define z_assert_capture_64_4(...) z_assert_capture_64(4, __VA_ARGS__)
-#define z_assert_capture_64_5(...) z_assert_capture_64(5, __VA_ARGS__)
-#define z_assert_capture_64_6(...) z_assert_capture_64(6, __VA_ARGS__)
 
 #endif // SHARE_GC_Z_ZONERROR_HPP

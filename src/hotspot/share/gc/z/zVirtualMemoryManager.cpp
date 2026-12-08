@@ -418,7 +418,7 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
 
   _reserved_ranges.trunc_to(index);
 
-  z_on_error_capture_64_6(keep_size, unreserved, before, index, offset, _reserved_ranges.length());
+  z_on_error_capture_64(keep_size, unreserved, before, index, offset, _reserved_ranges.length());
 
   postcond(keep_size + unreserved == before);
   postcond(reserved() == keep_size);

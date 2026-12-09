@@ -330,7 +330,6 @@ class ZGlobalsPointers : public AllStatic {
 private:
   static size_t ZAddressPlatformHeapBaseMaxShift;
   static size_t ZAddressMaxHeapRequiredHeapBaseShift;
-  static size_t ZAddressMaxHeapRecommendedHeapBaseShift;
   static size_t ZAddressInitialHeapBaseShift;
 
   static void set_good_masks();

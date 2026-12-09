@@ -25,7 +25,6 @@
 #include "gc/shared/gc_globals.hpp"
 #include "gc/z/zAddress.inline.hpp"
 #include "gc/z/zGlobals.hpp"
-#include "gc/z/zNUMA.inline.hpp"
 #include "gc/z/zOnError.hpp"
 #include "gc/z/zVerify.hpp"
 #include "logging/log.hpp"
@@ -117,8 +116,8 @@ void ZGlobalsPointers::set_heap_limits(uintptr_t heap_base, uintptr_t heap_upper
   ZAddressHeapBase = heap_base;
   ZAddressHeapBaseShift = (size_t)log2i_exact(heap_base);
 
-  z_on_error_capture_64(ZAddressHeapBaseShift, ZAddressHeapBaseMaxShift, ZAddressPlatformHeapBaseMaxShift,
-                        ZAddressHeapBaseMinShift, ZAddressMaxHeapRequiredHeapBaseShift);
+  z_assert_capture_64(ZAddressHeapBaseShift, ZAddressHeapBaseMaxShift, ZAddressPlatformHeapBaseMaxShift,
+                      ZAddressHeapBaseMinShift, ZAddressMaxHeapRequiredHeapBaseShift);
 
   validate_heap_base_shift(ZAddressHeapBaseShift);
 
@@ -129,7 +128,7 @@ void ZGlobalsPointers::set_heap_limits(uintptr_t heap_base, uintptr_t heap_upper
   ZAddressOffsetUpperLimit = heap_upper_limit - heap_base;
 
   {
-    z_on_error_capture_64(ZAddressHeapBase, ZAddressOffsetMax, ZAddressOffsetUpperLimit);
+    z_assert_capture_64(ZAddressHeapBase, ZAddressOffsetMax, ZAddressOffsetUpperLimit);
 
     assert(ZAddressOffsetUpperLimit <= ZAddressOffsetMax,
         "Unexpected ZAddressOffsetUpperLimit: " PTR_FORMAT " ZAddressOffsetMax: " PTR_FORMAT,
@@ -139,7 +138,6 @@ void ZGlobalsPointers::set_heap_limits(uintptr_t heap_base, uintptr_t heap_upper
 
 size_t ZGlobalsPointers::ZAddressPlatformHeapBaseMaxShift;
 size_t ZGlobalsPointers::ZAddressMaxHeapRequiredHeapBaseShift;
-size_t ZGlobalsPointers::ZAddressMaxHeapRecommendedHeapBaseShift;
 size_t ZGlobalsPointers::ZAddressInitialHeapBaseShift;
 
 void ZGlobalsPointers::initialize() {
@@ -160,10 +158,10 @@ void ZGlobalsPointers::initialize() {
   // Set initial heap base
   ZAddressMaxHeapRequiredHeapBaseShift = (size_t)log2i_ceil(MaxHeapSize);
   const size_t desired_heap_base_shift = ZAddressMaxHeapRequiredHeapBaseShift + (size_t)log2i_exact(ZVirtualToPhysicalRatio);
-  ZAddressMaxHeapRecommendedHeapBaseShift = MIN2(desired_heap_base_shift, ZAddressPlatformHeapBaseMaxShift);
+  const size_t recommended_heap_base_shift = MIN2(desired_heap_base_shift, ZAddressPlatformHeapBaseMaxShift);
   ZAddressInitialHeapBaseShift = ZForceHighestHeapBase
       ? ZAddressPlatformHeapBaseMaxShift
-      : MAX2(MIN2(ZAddressHeapBaseRecommendInitialMinShift, ZAddressPlatformHeapBaseMaxShift), ZAddressMaxHeapRecommendedHeapBaseShift);
+      : clamp(ZAddressHeapBaseRecommendInitialMinShift, recommended_heap_base_shift, ZAddressPlatformHeapBaseMaxShift);
 
   ZPointerRemappedYoungMask = ZPointerRemapped10 | ZPointerRemapped00;
   ZPointerRemappedOldMask = ZPointerRemapped01 | ZPointerRemapped00;
@@ -219,7 +217,6 @@ bool ZGlobalsPointers::try_advance_heap_base_shift(size_t* in_out_heap_base_shif
       return heap_base_shift + 1;
     }
   }();
-
 
   validate_heap_base_shift(next_heap_base_shift);
 

@@ -105,16 +105,17 @@ class Handle {
 
   inline void replace(oop obj);
 };
+
 // Specific Handles for different oop types
 #define DEF_HANDLE_IMPL(HandleType, OopType, BaseType)                         \
   class HandleType : public BaseType {                                         \
-  protected:                                                                   \
+   protected:                                                                  \
     OopType obj() const { return (OopType)Handle::obj(); }                     \
     OopType non_null_obj() const { return (OopType)Handle::non_null_obj(); }   \
                                                                                \
     explicit HandleType(oop* raw_handle) : BaseType(raw_handle) {}             \
                                                                                \
-  public:                                                                      \
+   public:                                                                     \
     /* Constructors */                                                         \
     HandleType() : BaseType() {}                                               \
     inline HandleType(Thread* thread, OopType obj);                            \

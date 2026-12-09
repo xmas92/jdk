@@ -65,7 +65,7 @@ private:
   size_t unreserve_all();
 
 public:
-  ZVirtualMemoryWithHeapBaseReserver(size_t heap_base);
+  explicit ZVirtualMemoryWithHeapBaseReserver(uintptr_t heap_base);
   ~ZVirtualMemoryWithHeapBaseReserver();
 
   uintptr_t heap_base() const;
@@ -77,15 +77,12 @@ public:
 };
 
 class ZVirtualMemoryAdaptiveReserver {
-  friend class ZTest;
-  friend class ZMapperTest;
-  friend class ZVirtualMemoryRegistryTest;
   friend class ZVirtualMemoryReservationTest;
 
 private:
   // Accepted heap base
   uintptr_t                     _heap_base;
-  // Accepted reserved ranges
+  // Sorted array of accepted reserved ranges
   ZArray<ZVirtualMemoryUntyped> _reserved_ranges;
 
   void accept(ZVirtualMemoryWithHeapBaseReserver* reserver);
@@ -132,8 +129,6 @@ public:
   bool is_empty() const;
 
   size_t reserved() const;
-
-  zoffset_end highest_available_address_end() const;
 };
 
 class ZVirtualMemoryManager {

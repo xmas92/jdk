@@ -66,7 +66,7 @@ void ZVirtualMemoryReserver::unreserve(uintptr_t addr, size_t size) {
   pd_unreserve(addr, size);
 }
 
-ZVirtualMemoryWithHeapBaseReserver::ZVirtualMemoryWithHeapBaseReserver(size_t heap_base)
+ZVirtualMemoryWithHeapBaseReserver::ZVirtualMemoryWithHeapBaseReserver(uintptr_t heap_base)
   : _heap_base(heap_base),
     _reserved_ranges() {}
 
@@ -79,8 +79,7 @@ uintptr_t ZVirtualMemoryWithHeapBaseReserver::heap_base() const {
 }
 
 size_t ZVirtualMemoryWithHeapBaseReserver::offset_max() const {
-  // We currently have a restriction that the offsets don't overflow the heap base bit,
-  // this limits the offset bits to be equal to the heap base.
+  // Offsets must not overflow the heap base bit, so their exclusive upper bound equals the heap base.
   return (size_t)_heap_base;
 }
 
@@ -104,7 +103,6 @@ size_t ZVirtualMemoryWithHeapBaseReserver::reserve(size_t size) {
   // Fall back to a discontiguous address space
   return reserve_discontiguous(size);
 }
-
 
 void ZVirtualMemoryWithHeapBaseReserver::transfer_reserved_ranges_to(ZArray<ZVirtualMemoryUntyped>* to) {
   to->appendAll(&_reserved_ranges);
@@ -294,7 +292,7 @@ void ZVirtualMemoryAdaptiveReserver::accept(ZVirtualMemoryWithHeapBaseReserver* 
 size_t ZVirtualMemoryAdaptiveReserver::reserve(size_t required_size, size_t desired_size) {
   assert(required_size <= desired_size, "0x%zx <= 0x%zx", required_size, desired_size);
 
-  size_t heap_base;
+  uintptr_t heap_base;
 
   // First attempt to get the desired size
   for (ZHeapBaseIterator iter{desired_size}; iter.next(&heap_base);) {
@@ -341,7 +339,7 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
   precond(keep_size > 0);
   precond(keep_size <= reserved());
 
-  const size_t before = reserved();
+  DEBUG_ONLY(const size_t before = reserved();)
 
   struct UnreservePoint {
     int    _index;
@@ -418,7 +416,7 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
 
   _reserved_ranges.trunc_to(index);
 
-  z_on_error_capture_64(keep_size, unreserved, before, index, offset, _reserved_ranges.length());
+  z_assert_capture_64(keep_size, unreserved, before, index, offset, _reserved_ranges.length());
 
   postcond(keep_size + unreserved == before);
   postcond(reserved() == keep_size);
@@ -443,45 +441,14 @@ ZArray<ZVirtualMemoryUntyped>* ZVirtualMemoryAdaptiveReserver::reserved_ranges()
 }
 
 uintptr_t ZVirtualMemoryAdaptiveReserver::bottom() const {
-  uintptr_t min_start = SIZE_MAX;
-
-  for (auto range : _reserved_ranges) {
-    const uintptr_t start = range._start;
-
-    if (start < min_start) {
-      min_start = start;
-    }
-
-  }
-
-  postcond(min_start != SIZE_MAX);
-
-  return min_start;
+  precond(!_reserved_ranges.is_empty());
+  return _reserved_ranges.first()._start;
 }
 
 uintptr_t ZVirtualMemoryAdaptiveReserver::end() const {
-  uintptr_t max_end = 0;
-
-  OnVMError on_error([&](outputStream* st) {
-    for (auto vmem : _reserved_ranges) {
-      st->print_cr(" " PTR_FORMAT " " PTR_FORMAT " %zuM", vmem._start, vmem._start + vmem._size, vmem._size / M);
-    }
-  });
-
-  for (auto range : _reserved_ranges) {
-    const uintptr_t end = range._start + range._size;
-
-    assert(end > max_end,
-           "Unordered reserved memory end: " PTR_FORMAT " max_end: " PTR_FORMAT,
-           end, max_end);
-
-    if (end > max_end) {
-      max_end = end;
-    }
-
-  }
-
-  return max_end;
+  precond(!_reserved_ranges.is_empty());
+  const ZVirtualMemoryUntyped& last = _reserved_ranges.last();
+  return last._start + last._size;
 }
 
 size_t ZVirtualMemoryAdaptiveReserver::reserved() const {
@@ -559,10 +526,6 @@ size_t ZVirtualMemoryReservation::reserved() const {
   });
 
   return reserved;
-}
-
-zoffset_end ZVirtualMemoryReservation::highest_available_address_end() const {
-  return _registry.peak_high_address_end();
 }
 
 ZVirtualMemoryManager::ZVirtualMemoryManager(size_t max_capacity)

@@ -49,9 +49,9 @@
 
 #define z_on_error_capture_64(...)                  \
   OnVMError on_error([&](outputStream* st) {        \
-    st->print("Captured: "                          \
-              z_expand_format_64(__VA_ARGS__),      \
-              z_expand_64(__VA_ARGS__));            \
+    st->print_cr("Captured: "                       \
+                 z_expand_format_64(__VA_ARGS__),   \
+                 z_expand_64(__VA_ARGS__));         \
   })
 
 #ifdef ASSERT

@@ -113,8 +113,8 @@ size_t ZVirtualMemoryWithHeapBaseReserver::unreserve_all() {
   size_t unreserved = 0;
 
   for (ZVirtualMemoryUntyped range : _reserved_ranges) {
-    ZVirtualMemoryReserver::unreserve(range._start, range._size);
-    unreserved += range._size;
+    ZVirtualMemoryReserver::unreserve(range.start(), range.size());
+    unreserved += range.size();
   }
 
   _reserved_ranges.clear();
@@ -274,9 +274,9 @@ ZVirtualMemoryAdaptiveReserver::ZVirtualMemoryAdaptiveReserver()
     _reserved_ranges() {}
 
 static int compare_ZVirtualMemoryUntyped(ZVirtualMemoryUntyped* vmem0, ZVirtualMemoryUntyped* vmem1) {
-  if (vmem0->_start == vmem1->_start) {
+  if (vmem0->start() == vmem1->start()) {
     return 0;
-  } else if (vmem0->_start < vmem1->_start) {
+  } else if (vmem0->start() < vmem1->start()) {
     return -1;
   } else {
     return 1;
@@ -341,84 +341,36 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
 
   DEBUG_ONLY(const size_t before = reserved();)
 
-  struct UnreservePoint {
-    int    _index;
-    size_t _offset;
-  };
-
-  auto find_unreserve_point = [&]() -> UnreservePoint {
-    size_t accumulated = 0;
-
-    for (int i = 0; i < _reserved_ranges.length(); i++) {
-      ZVirtualMemoryUntyped vmem = _reserved_ranges.at(i);
-
-      accumulated += vmem._size;
-
-      if (accumulated < keep_size) {
-        // Keep on accumulating
-        continue;
-      }
-
-      // We have found the unreserve point
-
-      if (accumulated > keep_size) {
-        // The unreserve point splits a vmem
-        size_t vmem_over_size = (accumulated - keep_size);
-        size_t vmem_split_size = vmem._size - vmem_over_size;
-
-        return {i, vmem_split_size};
-      }
-
-      // The unreserve point doesn't split a vmem
-      return {i + 1, 0};
-    }
-
-    // Nothing to split
-    return {_reserved_ranges.length(), 0};
-  };
-
-  // Search for the point where we should unreserve from
-  const UnreservePoint split = find_unreserve_point();
-
-  int index = split._index;
-  const size_t offset = split._offset;
-
+  size_t keep_remaining = keep_size;
+  int keep_count = 0;
   size_t unreserved = 0;
 
-  auto do_unreserve = [&](uintptr_t addr, size_t size) {
-    ZVirtualMemoryReserver::unreserve(addr, size);
-    unreserved += size;
-  };
+  for (int i = 0; i < _reserved_ranges.length(); i++) {
+    ZVirtualMemoryUntyped& vmem = _reserved_ranges.at(i);
 
-  // Split a vmem if the unreserve point falls inside a vmem
-  if (offset > 0) {
-    const ZVirtualMemoryUntyped& vmem = _reserved_ranges.at(index);
-
-    if (ZVirtualMemoryReserver::split_reserved(vmem._start, offset, vmem._size)) {
-      // Unreserve the surplus
-      do_unreserve(vmem._start + offset, vmem._size - offset);
-
-      // Re-register the area that was shrunk
-      _reserved_ranges.at(index) = ZVirtualMemoryUntyped{vmem._start, offset};
+    if (keep_remaining == 0) {
+      ZVirtualMemoryReserver::unreserve(vmem.start(), vmem.size());
+      unreserved += vmem.size();
+      continue;
     }
 
-    // If splitting is unsupported, retain the whole reservation.
+    const size_t keep = MIN2(keep_remaining, vmem.size());
+    if (keep < vmem.size() && ZVirtualMemoryReserver::split_reserved(vmem.start(), keep, vmem.size())) {
+      const ZVirtualMemoryUntyped surplus = vmem.shrink_from_back(vmem.size() - keep);
+      ZVirtualMemoryReserver::unreserve(surplus.start(), surplus.size());
+      unreserved += surplus.size();
+    }
 
-    // Unreserve the rest
-    index++;
+    // If splitting is unsupported, retain the whole native reservation.
+    keep_remaining -= keep;
+    keep_count++;
   }
 
-  // Unreserve the rest of the vmems
-  for (int i = index; i < _reserved_ranges.length(); i++) {
-    const ZVirtualMemoryUntyped& vmem = _reserved_ranges.at(i);
+  _reserved_ranges.trunc_to(keep_count);
 
-    do_unreserve(vmem._start, vmem._size);
-  }
+  z_assert_capture_64(keep_size, unreserved, before, keep_count, keep_remaining);
 
-  _reserved_ranges.trunc_to(index);
-
-  z_assert_capture_64(keep_size, unreserved, before, index, offset, _reserved_ranges.length());
-
+  postcond(keep_remaining == 0);
   postcond(reserved() + unreserved == before);
   postcond(reserved() >= keep_size);
 
@@ -427,7 +379,7 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
 
 void ZVirtualMemoryAdaptiveReserver::unreserve_all() {
   for (ZVirtualMemoryUntyped vmem : _reserved_ranges) {
-    ZVirtualMemoryReserver::unreserve(vmem._start, vmem._size);
+    ZVirtualMemoryReserver::unreserve(vmem.start(), vmem.size());
   }
 
   _reserved_ranges.clear();
@@ -443,20 +395,19 @@ ZArray<ZVirtualMemoryUntyped>* ZVirtualMemoryAdaptiveReserver::reserved_ranges()
 
 uintptr_t ZVirtualMemoryAdaptiveReserver::bottom() const {
   precond(!_reserved_ranges.is_empty());
-  return _reserved_ranges.first()._start;
+  return _reserved_ranges.first().start();
 }
 
 uintptr_t ZVirtualMemoryAdaptiveReserver::end() const {
   precond(!_reserved_ranges.is_empty());
-  const ZVirtualMemoryUntyped& last = _reserved_ranges.last();
-  return last._start + last._size;
+  return _reserved_ranges.last().end();
 }
 
 size_t ZVirtualMemoryAdaptiveReserver::reserved() const {
   size_t reserved = 0;
 
   for (auto range : _reserved_ranges) {
-    reserved += range._size;
+    reserved += range.size();
   }
 
   return reserved;
@@ -474,12 +425,8 @@ ZVirtualMemoryReservation::ZVirtualMemoryReservation(ZArray<ZVirtualMemoryUntype
 
 void ZVirtualMemoryReservation::transfer_reserved_ranges(ZArray<ZVirtualMemoryUntyped>* reserved_ranges) {
   for (ZVirtualMemoryUntyped range : *reserved_ranges) {
-    const zaddress_unsafe addr = to_zaddress_unsafe(range._start);
-    const zoffset start = ZAddress::offset(addr);
-    const size_t size = range._size;
-
     // Register the memory reservation
-    _registry.register_range({start, size});
+    _registry.register_range(range.to_typed());
   }
 
   // Clear the accepted input array

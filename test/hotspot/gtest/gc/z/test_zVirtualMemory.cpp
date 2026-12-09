@@ -25,6 +25,31 @@
 #include "gc/z/zVirtualMemory.inline.hpp"
 #include "zunittest.hpp"
 
+TEST(ZVirtualMemoryUntyped, accessors_and_split) {
+  const uintptr_t start = uintptr_t(1) << 42;
+  const size_t granule = ZGranuleSize;
+  const ZVirtualMemoryUntyped null;
+  EXPECT_TRUE(null.is_null());
+
+  const ZVirtualMemoryUntyped original(start, 4 * granule);
+  EXPECT_FALSE(original.is_null());
+  EXPECT_EQ(original.start(), start);
+  EXPECT_EQ(original.end(), start + 4 * granule);
+  EXPECT_EQ(original.size(), 4 * granule);
+
+  ZVirtualMemoryUntyped middle = original;
+  const ZVirtualMemoryUntyped first = middle.shrink_from_front(granule);
+  const ZVirtualMemoryUntyped last = middle.shrink_from_back(granule);
+
+  EXPECT_EQ(first, original.first_part(granule));
+  EXPECT_EQ(last, original.last_part(3 * granule));
+  EXPECT_EQ(middle, original.partition(granule, 2 * granule));
+  EXPECT_TRUE(original.contains(middle));
+  EXPECT_TRUE(first.adjacent_to(middle));
+  EXPECT_TRUE(middle.adjacent_to(last));
+  EXPECT_FALSE(first.overlaps(middle));
+}
+
 TEST(ZVirtualMemory, is_null) {
   ZAddressOffsetLimitsSetter setter(size_t(16) * G * 1024);
 

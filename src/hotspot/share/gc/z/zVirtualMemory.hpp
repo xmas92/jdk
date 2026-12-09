@@ -37,9 +37,13 @@ public:
   int granule_count() const;
 };
 
-struct ZVirtualMemoryUntyped {
-  uintptr_t _start;
-  size_t    _size;
+class ZVirtualMemoryUntyped : public ZRange<uintptr_t, uintptr_t> {
+public:
+  ZVirtualMemoryUntyped();
+  ZVirtualMemoryUntyped(uintptr_t start, size_t size);
+  ZVirtualMemoryUntyped(const ZRange<uintptr_t, uintptr_t>& range);
+
+  ZVirtualMemory to_typed() const;
 };
 
 #endif // SHARE_GC_Z_ZVIRTUALMEMORY_HPP

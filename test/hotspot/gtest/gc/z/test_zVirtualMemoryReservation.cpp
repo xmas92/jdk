@@ -69,61 +69,65 @@ public:
     // Model two adjacent reservations
     ZArray<ZVirtualMemoryUntyped>* const ranges = reserver.reserved_ranges();
     const ZVirtualMemoryUntyped initial = ranges->first();
-    if (ZVirtualMemoryReserver::split_reserved(initial._start, split_size, size)) {
-      ranges->at(0)._size = split_size;
-      ranges->append({initial._start + split_size, size - split_size});
+    if (ZVirtualMemoryReserver::split_reserved(initial.start(), split_size, initial.size())) {
+      ranges->at(0) = initial.first_part(split_size);
+      ranges->append(initial.last_part(split_size));
 
       EXPECT_EQ(reserver.unreserve_after(size), size_t(0));
       EXPECT_EQ(reserver.unreserve_after(keep_size), size - keep_size);
       EXPECT_EQ(reserver.reserved(), keep_size);
-      EXPECT_EQ(reserver.bottom(), initial._start);
-      EXPECT_EQ(reserver.end(), initial._start + keep_size);
+      const ZVirtualMemoryUntyped kept = initial.first_part(keep_size);
+      EXPECT_EQ(reserver.bottom(), kept.start());
+      EXPECT_EQ(reserver.end(), kept.end());
       if (keep_size <= split_size) {
         ASSERT_EQ(ranges->length(), 1);
-        EXPECT_EQ(ranges->first()._size, keep_size);
+        EXPECT_EQ(ranges->first(), kept);
       } else {
         ASSERT_EQ(ranges->length(), 2);
-        EXPECT_EQ(ranges->first()._size, split_size);
-        EXPECT_EQ(ranges->last()._start, initial._start + split_size);
-        EXPECT_EQ(ranges->last()._size, keep_size - split_size);
+        EXPECT_EQ(ranges->first(), kept.first_part(split_size));
+        EXPECT_EQ(ranges->last(), kept.last_part(split_size));
       }
 
       // Verify that the tail was released to the OS.
       if (keep_size < size) {
-        ASSERT_TRUE(can_reserve(initial._start + keep_size, size - keep_size));
+        const ZVirtualMemoryUntyped tail = initial.last_part(keep_size);
+        ASSERT_TRUE(can_reserve(tail.start(), tail.size()));
       }
     } else {
       // AWE reservations cannot be split, so create two independent allocations.
       reserver.unreserve_all();
-      if (!ZVirtualMemoryReserver::reserve(initial._start, split_size)) {
+      const ZVirtualMemoryUntyped first = initial.first_part(split_size);
+      const ZVirtualMemoryUntyped second = initial.last_part(split_size);
+      if (!ZVirtualMemoryReserver::reserve(first.start(), first.size())) {
         GTEST_SKIP() << "Failed to reserve the first memory range";
       }
-      ranges->append({initial._start, split_size});
-      if (!ZVirtualMemoryReserver::reserve(initial._start + split_size, size - split_size)) {
+      ranges->append(first);
+      if (!ZVirtualMemoryReserver::reserve(second.start(), second.size())) {
         GTEST_SKIP() << "Failed to reserve the second memory range";
       }
-      ranges->append({initial._start + split_size, size - split_size});
+      ranges->append(second);
 
       // Retention rounds up to a whole native reservation.
       const size_t expected_keep_size = align_up(keep_size, split_size);
       EXPECT_EQ(reserver.unreserve_after(size), size_t(0));
       EXPECT_EQ(reserver.unreserve_after(keep_size), size - expected_keep_size);
       EXPECT_EQ(reserver.reserved(), expected_keep_size);
-      EXPECT_EQ(reserver.bottom(), initial._start);
-      EXPECT_EQ(reserver.end(), initial._start + expected_keep_size);
+      const ZVirtualMemoryUntyped kept = initial.first_part(expected_keep_size);
+      EXPECT_EQ(reserver.bottom(), kept.start());
+      EXPECT_EQ(reserver.end(), kept.end());
       if (expected_keep_size == split_size) {
         ASSERT_EQ(ranges->length(), 1);
-        EXPECT_EQ(ranges->first()._size, split_size);
+        EXPECT_EQ(ranges->first(), first);
       } else {
         ASSERT_EQ(ranges->length(), 2);
-        EXPECT_EQ(ranges->first()._size, split_size);
-        EXPECT_EQ(ranges->last()._start, initial._start + split_size);
-        EXPECT_EQ(ranges->last()._size, split_size);
+        EXPECT_EQ(ranges->first(), first);
+        EXPECT_EQ(ranges->last(), second);
       }
 
       // Only the tail beyond the retained native reservation was released.
       if (expected_keep_size < size) {
-        ASSERT_TRUE(can_reserve(initial._start + expected_keep_size, size - expected_keep_size));
+        const ZVirtualMemoryUntyped tail = initial.last_part(expected_keep_size);
+        ASSERT_TRUE(can_reserve(tail.start(), tail.size()));
       }
     }
   }

@@ -66,6 +66,27 @@ inline size_t ZRange<Start, End>::size() const {
   return _size;
 }
 
+// Untyped address ranges specializations for ZRange<uintptr_t, uintptr_t>
+template <>
+inline ZRange<uintptr_t, uintptr_t>::ZRange()
+  : _start(UINTPTR_MAX),
+    _size(0) {}
+
+template <>
+inline ZRange<uintptr_t, uintptr_t>::ZRange(uintptr_t start, size_t size)
+  : _start(start),
+    _size(size) {}
+
+template <>
+inline bool ZRange<uintptr_t, uintptr_t>::is_null() const {
+  return _start == UINTPTR_MAX;
+}
+
+template <>
+inline uintptr_t ZRange<uintptr_t, uintptr_t>::start() const {
+  return _start;
+}
+
 template <typename Start, typename End>
 inline bool ZRange<Start, End>::operator==(const ZRange& other) const {
   precond(!is_null());

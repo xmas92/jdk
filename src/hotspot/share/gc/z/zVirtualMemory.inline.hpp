@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2015, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -52,6 +52,24 @@ inline int ZVirtualMemory::granule_count() const {
          "must not overflow an int %zu", granule_count);
 
   return static_cast<int>(granule_count);
+}
+
+inline ZVirtualMemoryUntyped::ZVirtualMemoryUntyped()
+  : ZRange() {}
+
+inline ZVirtualMemoryUntyped::ZVirtualMemoryUntyped(uintptr_t start, size_t size)
+  : ZRange(start, size) {}
+
+inline ZVirtualMemoryUntyped::ZVirtualMemoryUntyped(const ZRange<uintptr_t, uintptr_t>& range)
+  : ZRange(range) {}
+
+inline ZVirtualMemory ZVirtualMemoryUntyped::to_typed() const {
+  if (is_null()) {
+    return ZVirtualMemory();
+  }
+
+  const zaddress_unsafe addr = to_zaddress_unsafe(start());
+  return ZVirtualMemory(ZAddress::offset(addr), size());
 }
 
 #endif // SHARE_GC_Z_ZVIRTUALMEMORY_INLINE_HPP

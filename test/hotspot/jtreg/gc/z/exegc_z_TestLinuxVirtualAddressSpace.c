@@ -160,7 +160,7 @@ int try_reservation(void* addr, size_t len) {
   errno = 0;
 
   // We reserve with MAP_FIXED_NOREPLACE in case we run on a kernel where the
-  // address hint is not even attempted if it is next to a pre-existsing mapping.
+  // address hint is not even attempted if it is next to a pre-existing mapping.
   const int flags = MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE | MAP_FIXED_NOREPLACE;
   void* const res = mmap(addr, len, PROT_NONE, flags, -1, 0);
 
@@ -174,7 +174,7 @@ int try_reservation(void* addr, size_t len) {
     exit(0);
   }
 
-   return TRUE;
+  return TRUE;
 }
 
 size_t align_down(size_t value, size_t alignment) {
@@ -228,7 +228,7 @@ void reserve_address_space_range(uintptr_t start, uintptr_t end) {
 }
 
 void reserve_address_space(int argc, const char** argv) {
-  // We need to be careful to not reserve to close to the thread stack, as the
+  // We need to be careful to not reserve too close to the thread stack, as the
   // JVM will page fault in the stack space. If we have reserved that space as
   // prot none the kernel will not expand the stack but rather send a SIGSEGV.
   const size_t stack_headroom = 2 * RESERVE_ALIGNMENT;

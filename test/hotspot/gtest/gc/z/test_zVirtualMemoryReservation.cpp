@@ -25,8 +25,10 @@
 #include "gc/z/zArguments.hpp"
 #include "gc/z/zGlobals.hpp"
 #include "gc/z/zInitialize.hpp"
+#include "gc/z/zLargePages.hpp"
 #include "gc/z/zList.inline.hpp"
 #include "gc/z/zNUMA.inline.hpp"
+#include "gc/z/zUtils.hpp"
 #include "gc/z/zValue.inline.hpp"
 #include "gc/z/zVirtualMemoryManager.inline.hpp"
 #include "runtime/os.hpp"
@@ -43,6 +45,50 @@ public:
 
   virtual void TearDown() {
     // Nothing to cleanup
+  }
+
+  void test_unreserve_after(size_t keep_size) {
+#ifdef WINDOWS
+    if (ZLargePages::is_enabled()) {
+      GTEST_SKIP() << "Partial release of AWE reservations is unsupported";
+    }
+#endif
+
+    const size_t size = 8 * ZGranuleSize;
+    const size_t split_size = size / 2;
+    ZVirtualMemoryAdaptiveReserver reserver;
+    ZOnScopeExit cleanup([&]() { reserver.unreserve_all(); });
+
+    if (reserver.reserve(size, size) != size || reserver.reserved_ranges()->length() != 1) {
+      GTEST_SKIP() << "Failed to reserve a single memory range";
+    }
+
+    EXPECT_EQ(reserver.unreserve_after(size), size_t(0));
+
+    // Split at split_size and unreserve the tail, modeled reservation as two adjacent reservations
+    ZArray<ZVirtualMemoryUntyped>* const ranges = reserver.reserved_ranges();
+    const ZVirtualMemoryUntyped initial = ranges->first();
+    ZVirtualMemoryReserver::split_reserved(initial._start, split_size, size);
+    ranges->at(0)._size = split_size;
+    ranges->append({initial._start + split_size, size - split_size});
+
+    EXPECT_EQ(reserver.unreserve_after(keep_size), size - keep_size);
+    EXPECT_EQ(reserver.reserved(), keep_size);
+    EXPECT_EQ(reserver.bottom(), initial._start);
+    EXPECT_EQ(reserver.end(), initial._start + keep_size);
+    ASSERT_EQ(ranges->length(), 1);
+    EXPECT_EQ(ranges->first()._size, keep_size);
+
+    // Verify that the tail was released to the OS
+    char* const tail = reinterpret_cast<char*>(initial._start + keep_size);
+    const size_t tail_size = size - keep_size;
+    char* const reclaimed = os::attempt_reserve_memory_at(tail, tail_size, mtTest);
+    ZOnScopeExit release_reclaimed([&]() {
+      if (reclaimed != nullptr) {
+        os::release_memory(reclaimed, tail_size);
+      }
+    });
+    ASSERT_EQ(reclaimed, tail);
   }
 
   void test_reserve_discontiguous_and_coalesce() {
@@ -156,4 +202,12 @@ public:
 
 TEST_VM_F(ZVirtualMemoryReservationTest, test_reserve_discontiguous_and_coalesce) {
   test_reserve_discontiguous_and_coalesce();
+}
+
+TEST_VM_F(ZVirtualMemoryReservationTest, unreserve_after_inside_reservation) {
+  test_unreserve_after(2 * ZGranuleSize);
+}
+
+TEST_VM_F(ZVirtualMemoryReservationTest, unreserve_after_reservation_boundary) {
+  test_unreserve_after(4 * ZGranuleSize);
 }

@@ -72,7 +72,7 @@ public class TestLinuxVirtualAddressSpace {
     private static final long G = 1024 * M;
     private static final long T = 1024 * G;
 
-    private static final int SIGKILL = 137;
+    private static final int SIGKILL_EXIT_CODE = 137;
 
     private static String toXmxFlag(long xmx) {
         if (xmx % T == 0) { return "-Xmx" + (xmx / T) + "T"; }
@@ -108,7 +108,7 @@ public class TestLinuxVirtualAddressSpace {
             var oa = new OutputAnalyzer(pb.start());
 
             // Check for SkippedException conditions
-            if (oa.getExitValue() == SIGKILL) {
+            if (oa.getExitValue() == SIGKILL_EXIT_CODE) {
                 // OS killed the test process
                 throw new SkippedException("Received a SIGKILL");
             }

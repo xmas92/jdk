@@ -37,13 +37,15 @@
 template <typename T>
 inline ZGranuleMap<T>::ZGranuleMap(size_t max_offset)
   : _size(max_offset >> ZGranuleSizeShift),
-    _map(MmapArrayAllocator<T>::allocate(_size, mtGC)) {
+    _map(_size == 0 ? nullptr : MmapArrayAllocator<T>::allocate(_size, mtGC)) {
   assert(is_aligned(max_offset, ZGranuleSize), "Misaligned");
 }
 
 template <typename T>
 inline ZGranuleMap<T>::~ZGranuleMap() {
-  MmapArrayAllocator<T>::free(_map, _size);
+  if (_map != nullptr) {
+    MmapArrayAllocator<T>::free(_map, _size);
+  }
 }
 
 template <typename T>

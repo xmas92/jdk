@@ -53,7 +53,7 @@ ZPhysicalMemoryManager::ZPhysicalMemoryManager(size_t min_capacity, size_t max_c
     _physical_mappings(ZAddressOffsetUpperLimit) {
   assert(is_aligned(max_capacity, ZGranuleSize), "must be granule aligned");
 
-  if (!_backing.is_initialized()) {
+  if (ZInitialize::had_error() || !_backing.is_initialized()) {
     return;
   }
 

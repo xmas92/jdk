@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2024, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -49,7 +49,9 @@ public:
       GTEST_SKIP() << "OS not supported";
     }
 
-    _zaddress_reserver.SetUp(ReservationSize);
+    if (!_zaddress_reserver.SetUp(ReservationSize)) {
+      GTEST_SKIP() << "Unable to reserve fixture memory";
+    }
     _reservation = _zaddress_reserver.reservation();
     _registry = _zaddress_reserver.registry();
 
@@ -163,4 +165,19 @@ TEST_VM_F(ZVirtualMemoryRegistryTest, test_remove_from_high) {
 
 TEST_VM_F(ZVirtualMemoryRegistryTest, test_remove_whole) {
   test_remove_whole();
+}
+
+class ZTestAddressReserverTest : public ZTest {};
+
+TEST_VM_F(ZTestAddressReserverTest, failed_reservation) {
+  const uintptr_t heap_base = ZAddressHeapBase;
+  const size_t offset_upper_limit = ZAddressOffsetUpperLimit;
+  ZTestAddressReserver reserver;
+
+  // The request exceeds every supported heap window.
+  EXPECT_FALSE(reserver.SetUp(SIZE_MAX));
+  EXPECT_EQ(ZAddressHeapBase, heap_base);
+  EXPECT_EQ(ZAddressOffsetUpperLimit, offset_upper_limit);
+
+  reserver.TearDown();
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2025, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -199,31 +199,40 @@ public:
     GTEST_EXPECT_FALSE(_active) << "ZTestAddressReserver deconstructed without calling TearDown";
   }
 
-  void SetUp(size_t reservation_size) {
+  bool SetUp(size_t reservation_size) {
     GTEST_EXPECT_TRUE(ZTest::is_os_supported()) << "Should not use SetUp on unsupported systems";
     GTEST_EXPECT_FALSE(_active) << "SetUp called twice without a TearDown";
-    _active = true;
 
     ZVirtualMemoryAdaptiveReserver reserver;
 
     const size_t reserved = reserver.reserve(reservation_size, reservation_size);
 
-    GTEST_EXPECT_TRUE(reserved == reservation_size);
+    if (reserved != reservation_size) {
+      reserver.unreserve_all();
+      return false;
+    }
 
     ZGlobalsPointers::set_heap_limits(reserver.heap_base(), reserver.end());
 
     _reservation = (ZVirtualMemoryReservation*)os::malloc(sizeof(ZVirtualMemoryReservation), mtTest);
     _reservation = ::new (_reservation) ZVirtualMemoryReservation(reserver.reserved_ranges());
+
+    _active = true;
+    return true;
   }
 
   void TearDown() {
-    GTEST_EXPECT_TRUE(_active) << "TearDown called without a preceding SetUp";
+    if (!_active) {
+      return;
+    }
+
     _active = false;
 
     // Best-effort cleanup
     _reservation->unreserve_all();
     _reservation->~ZVirtualMemoryReservation();
     os::free(_reservation);
+    _reservation = nullptr;
   }
 
   ZVirtualMemoryReservation* reservation() {

@@ -49,7 +49,7 @@ public:
   ZGenerationYoung*            _old_young;
   ZTestAddressReserver         _zaddress_reserver;
   ZPhysicalMemoryBackingMocker _physical_backing;
-  zoffset                      _page_offset;
+  zoffset                      _page_offset = zoffset::invalid;
 
   virtual void SetUp() {
     _old_heap = ZHeap::_heap;
@@ -67,10 +67,12 @@ public:
     ZGeneration::_old->_seqnum = 1;
     ZGeneration::_young->_seqnum = 2;
 
-    _zaddress_reserver.SetUp(ZGranuleSize);
-    _page_offset = _zaddress_reserver.registry()->peek_low_address();
+    if (!_zaddress_reserver.SetUp(ZGranuleSize)) {
+      GTEST_SKIP() << "Unable to reserve fixture memory";
+    }
+    const zoffset page_offset = _zaddress_reserver.registry()->peek_low_address();
 
-    if (_page_offset == zoffset::invalid) {
+    if (page_offset == zoffset::invalid) {
       GTEST_SKIP() << "Unable to reserve memory";
     }
 
@@ -83,7 +85,8 @@ public:
       GTEST_SKIP() << "Unable to commit memory";
     }
 
-    _physical_backing()->map(ZOffset::address_unsafe(_page_offset), ZGranuleSize, zbacking_offset(0));
+    _physical_backing()->map(ZOffset::address_unsafe(page_offset), ZGranuleSize, zbacking_offset(0));
+    _page_offset = page_offset;
   }
 
   virtual void TearDown() {
@@ -97,7 +100,9 @@ public:
       _physical_backing()->uncommit(zbacking_offset(0), ZGranuleSize);
     }
 
-    _physical_backing.TearDown();
+    if (_physical_backing() != nullptr) {
+      _physical_backing.TearDown();
+    }
 
     _zaddress_reserver.TearDown();
   }

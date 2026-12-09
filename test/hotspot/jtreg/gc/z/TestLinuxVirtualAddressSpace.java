@@ -190,7 +190,7 @@ public class TestLinuxVirtualAddressSpace {
 
         void analyze(OutputAnalyzer oa) {
             var range = parseReservedSpaceSpan(oa);
-            if (range.end >= bottom) {
+            if (range.end > bottom) {
                 error("Reserved Space Span above reserved range.");
             }
             oa.shouldMatch("Reserved Space Type: \\w+/\\w+/Degraded");

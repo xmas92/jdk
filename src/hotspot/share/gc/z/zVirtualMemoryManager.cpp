@@ -38,32 +38,32 @@
 #include "utilities/debug.hpp"
 #include "utilities/globalDefinitions.hpp"
 
-bool ZVirtualMemoryReserver::reserve(uintptr_t addr, size_t size) {
-  log_debug(gc, init)("ZGC reserve:   [" PTR_FORMAT " - " PTR_FORMAT ")", addr, addr + size);
+bool ZVirtualMemoryReserver::reserve(const ZVirtualMemoryUntyped& vmem) {
+  log_debug(gc, init)("ZGC reserve:   [" PTR_FORMAT " - " PTR_FORMAT ")", vmem.start(), vmem.end());
 
   // Reserve address space
-  if (!pd_reserve(addr, size)) {
+  if (!pd_reserve(vmem)) {
     return false;
   }
 
   // Register address views with native memory tracker
-  ZNMT::reserve(addr, size);
+  ZNMT::reserve(vmem);
 
   return true;
 }
 
-bool ZVirtualMemoryReserver::split_reserved(uintptr_t addr, size_t split_size, size_t size) {
-  return pd_split_reserved(addr, split_size, size);
+bool ZVirtualMemoryReserver::split_reserved(const ZVirtualMemoryUntyped& vmem, size_t split_size) {
+  return pd_split_reserved(vmem, split_size);
 }
 
-void ZVirtualMemoryReserver::unreserve(uintptr_t addr, size_t size) {
-  log_debug(gc, init)("ZGC unreserve: [" PTR_FORMAT " - " PTR_FORMAT ")", addr, addr + size);
+void ZVirtualMemoryReserver::unreserve(const ZVirtualMemoryUntyped& vmem) {
+  log_debug(gc, init)("ZGC unreserve: [" PTR_FORMAT " - " PTR_FORMAT ")", vmem.start(), vmem.end());
 
   // Unregister the reserved memory from NMT
-  ZNMT::unreserve(addr, size);
+  ZNMT::unreserve(vmem);
 
   // Unreserve address space
-  pd_unreserve(addr, size);
+  pd_unreserve(vmem);
 }
 
 ZVirtualMemoryWithHeapBaseReserver::ZVirtualMemoryWithHeapBaseReserver(uintptr_t heap_base)
@@ -113,7 +113,7 @@ size_t ZVirtualMemoryWithHeapBaseReserver::unreserve_all() {
   size_t unreserved = 0;
 
   for (ZVirtualMemoryUntyped range : _reserved_ranges) {
-    ZVirtualMemoryReserver::unreserve(range.start(), range.size());
+    ZVirtualMemoryReserver::unreserve(range);
     unreserved += range.size();
   }
 
@@ -137,7 +137,7 @@ size_t ZVirtualMemoryWithHeapBaseReserver::force_reserve_discontiguous(size_t si
     const size_t reserve_start = end - reserve_size;
     const uintptr_t addr = _heap_base + reserve_start;
 
-    if (reserve_contiguous(addr, reserve_size)) {
+    if (reserve_contiguous({addr, reserve_size})) {
       reserved += reserve_size;
       end -= reserve_size;
     }
@@ -150,7 +150,7 @@ size_t ZVirtualMemoryWithHeapBaseReserver::force_reserve_discontiguous(size_t si
   while (reserved < size && start < offset_max()) {
     const size_t remaining = MIN2(size - reserved, offset_max() - start);
     const uintptr_t addr = _heap_base + start;
-    reserved += reserve_discontiguous(addr, remaining, min_range);
+    reserved += reserve_discontiguous({addr, remaining}, min_range);
     start += remaining;
   }
 
@@ -158,29 +158,28 @@ size_t ZVirtualMemoryWithHeapBaseReserver::force_reserve_discontiguous(size_t si
 }
 #endif
 
-size_t ZVirtualMemoryWithHeapBaseReserver::reserve_discontiguous(uintptr_t addr, size_t size, size_t min_range) {
-  if (size < min_range) {
+size_t ZVirtualMemoryWithHeapBaseReserver::reserve_discontiguous(const ZVirtualMemoryUntyped& vmem, size_t min_range) {
+  if (vmem.size() < min_range) {
     // Too small
     return 0;
   }
 
-  assert(is_aligned(size, ZGranuleSize), "Misaligned");
+  assert(is_aligned(vmem.size(), ZGranuleSize), "Misaligned");
 
-  if (reserve_contiguous(addr, size)) {
-    return size;
+  if (reserve_contiguous(vmem)) {
+    return vmem.size();
   }
 
-  const size_t half = size / 2;
+  const size_t half = vmem.size() / 2;
   if (half < min_range) {
     // Too small
     return 0;
   }
 
   // Divide and conquer
-  const size_t first_part = align_down(half, ZGranuleSize);
-  const size_t second_part = size - first_part;
-  const size_t first_size = reserve_discontiguous(addr, first_part, min_range);
-  const size_t second_size = reserve_discontiguous(addr + first_part, second_part, min_range);
+  const size_t split_size = align_down(half, ZGranuleSize);
+  const size_t first_size = reserve_discontiguous(vmem.first_part(split_size), min_range);
+  const size_t second_size = reserve_discontiguous(vmem.last_part(split_size), min_range);
   return first_size + second_size;
 }
 
@@ -200,25 +199,25 @@ size_t ZVirtualMemoryWithHeapBaseReserver::reserve_discontiguous(size_t size) {
   while (reserved < size && start < offset_max()) {
     const size_t remaining = MIN2(size - reserved, offset_max() - start);
     const uintptr_t addr = _heap_base + start;
-    reserved += reserve_discontiguous(addr, remaining, min_range);
+    reserved += reserve_discontiguous({addr, remaining}, min_range);
     start += remaining;
   }
 
   return reserved;
 }
 
-bool ZVirtualMemoryWithHeapBaseReserver::reserve_contiguous(uintptr_t addr, size_t size) {
-  assert(is_aligned(size, ZGranuleSize), "Must be granule aligned 0x%zx", size);
-  assert(addr >= _heap_base && addr < _heap_base + offset_max(),
-         PTR_FORMAT " not within [" PTR_FORMAT ", " PTR_FORMAT ")",
-         addr, _heap_base, _heap_base + offset_max());
+bool ZVirtualMemoryWithHeapBaseReserver::reserve_contiguous(const ZVirtualMemoryUntyped& vmem) {
+  assert(is_aligned(vmem.size(), ZGranuleSize), "Must be granule aligned 0x%zx", vmem.size());
+  assert(ZVirtualMemoryUntyped(_heap_base, offset_max()).contains(vmem),
+         "[" PTR_FORMAT ", " PTR_FORMAT ") not within [" PTR_FORMAT ", " PTR_FORMAT ")",
+         vmem.start(), vmem.end(), _heap_base, _heap_base + offset_max());
 
-  if (!ZVirtualMemoryReserver::reserve(addr, size)) {
+  if (!ZVirtualMemoryReserver::reserve(vmem)) {
     return false;
   }
 
   // Register the memory reservation
-  _reserved_ranges.append({addr, size});
+  _reserved_ranges.append(vmem);
 
   return true;
 }
@@ -230,7 +229,7 @@ bool ZVirtualMemoryWithHeapBaseReserver::reserve_contiguous(size_t size) {
 
   for (uintptr_t start = 0; start + size <= offset_max(); start += increment) {
     const uintptr_t addr = _heap_base + start;
-    if (reserve_contiguous(addr, size)) {
+    if (reserve_contiguous({addr, size})) {
       // Success
       return true;
     }
@@ -349,15 +348,15 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
     ZVirtualMemoryUntyped& vmem = _reserved_ranges.at(i);
 
     if (keep_remaining == 0) {
-      ZVirtualMemoryReserver::unreserve(vmem.start(), vmem.size());
+      ZVirtualMemoryReserver::unreserve(vmem);
       unreserved += vmem.size();
       continue;
     }
 
     const size_t keep = MIN2(keep_remaining, vmem.size());
-    if (keep < vmem.size() && ZVirtualMemoryReserver::split_reserved(vmem.start(), keep, vmem.size())) {
+    if (keep < vmem.size() && ZVirtualMemoryReserver::split_reserved(vmem, keep)) {
       const ZVirtualMemoryUntyped surplus = vmem.shrink_from_back(vmem.size() - keep);
-      ZVirtualMemoryReserver::unreserve(surplus.start(), surplus.size());
+      ZVirtualMemoryReserver::unreserve(surplus);
       unreserved += surplus.size();
     }
 
@@ -379,7 +378,7 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
 
 void ZVirtualMemoryAdaptiveReserver::unreserve_all() {
   for (ZVirtualMemoryUntyped vmem : _reserved_ranges) {
-    ZVirtualMemoryReserver::unreserve(vmem.start(), vmem.size());
+    ZVirtualMemoryReserver::unreserve(vmem);
   }
 
   _reserved_ranges.clear();
@@ -446,9 +445,7 @@ void ZVirtualMemoryReservation::initialize_partition_registry(ZVirtualMemoryRegi
 }
 
 void ZVirtualMemoryReservation::unreserve(const ZVirtualMemory& vmem) {
-  const zaddress_unsafe addr = ZOffset::address_unsafe(vmem.start());
-
-  ZVirtualMemoryReserver::unreserve(untype(addr), vmem.size());
+  ZVirtualMemoryReserver::unreserve(untype(vmem));
 }
 
 size_t ZVirtualMemoryReservation::unreserve_all() {

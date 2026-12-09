@@ -31,6 +31,8 @@
 #include "nmt/memTracker.hpp"
 #include "utilities/globalDefinitions.hpp"
 
+class ZVirtualMemoryUntyped;
+
 class ZNMT : public AllStatic {
 private:
   static MemoryFileTracker::MemoryFile* _device;
@@ -38,8 +40,8 @@ private:
 public:
   static void initialize();
 
-  static void reserve(uintptr_t addr, size_t size);
-  static void unreserve(uintptr_t addr, size_t size);
+  static void reserve(const ZVirtualMemoryUntyped& vmem);
+  static void unreserve(const ZVirtualMemoryUntyped& vmem);
 
   static void commit(zbacking_offset offset, size_t size);
   static void uncommit(zbacking_offset offset, size_t size);

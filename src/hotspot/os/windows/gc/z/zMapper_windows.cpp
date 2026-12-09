@@ -24,6 +24,7 @@
 #include "gc/z/zAddress.inline.hpp"
 #include "gc/z/zMapper_windows.hpp"
 #include "gc/z/zSyscall_windows.hpp"
+#include "gc/z/zVirtualMemory.inline.hpp"
 #include "logging/log.hpp"
 #include "utilities/debug.hpp"
 
@@ -59,11 +60,11 @@
   fatal(msg ": " PTR_FORMAT " %zuM (%d)", \
         (addr), (size) / M, GetLastError())
 
-uintptr_t ZMapper::reserve(uintptr_t addr, size_t size) {
+uintptr_t ZMapper::reserve(const ZVirtualMemoryUntyped& vmem) {
   void* const res = ZSyscall::VirtualAlloc2(
     GetCurrentProcess(),                   // Process
-    (void*)addr,                           // BaseAddress
-    size,                                  // Size
+    vmem.addr(),                           // BaseAddress
+    vmem.size(),                           // Size
     MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, // AllocationType
     PAGE_NOACCESS,                         // PageProtection
     nullptr,                               // ExtendedParameters
@@ -74,16 +75,16 @@ uintptr_t ZMapper::reserve(uintptr_t addr, size_t size) {
   return (uintptr_t)res;
 }
 
-void ZMapper::unreserve(uintptr_t addr, size_t size) {
+void ZMapper::unreserve(const ZVirtualMemoryUntyped& vmem) {
   const bool res = ZSyscall::VirtualFreeEx(
     GetCurrentProcess(), // hProcess
-    (void*)addr,         // lpAddress
+    vmem.addr(),         // lpAddress
     0,                   // dwSize
     MEM_RELEASE          // dwFreeType
     );
 
   if (!res) {
-    fatal_error("Failed to unreserve memory", addr, size);
+    fatal_error("Failed to unreserve memory", vmem.start(), vmem.size());
   }
 }
 
@@ -223,15 +224,15 @@ HANDLE ZMapper::create_shared_awe_section() {
   return section;
 }
 
-uintptr_t ZMapper::reserve_for_shared_awe(HANDLE awe_section, uintptr_t addr, size_t size) {
+uintptr_t ZMapper::reserve_for_shared_awe(HANDLE awe_section, const ZVirtualMemoryUntyped& vmem) {
   MEM_EXTENDED_PARAMETER parameter = { 0 };
   parameter.Type = MemExtendedParameterUserPhysicalHandle;
   parameter.Handle = awe_section;
 
   void* const res = ZSyscall::VirtualAlloc2(
     GetCurrentProcess(),        // Process
-    (void*)addr,                // BaseAddress
-    size,                       // Size
+    vmem.addr(),                // BaseAddress
+    vmem.size(),                // Size
     MEM_RESERVE | MEM_PHYSICAL, // AllocationType
     PAGE_READWRITE,             // PageProtection
     &parameter,                 // ExtendedParameters
@@ -242,32 +243,32 @@ uintptr_t ZMapper::reserve_for_shared_awe(HANDLE awe_section, uintptr_t addr, si
   return (uintptr_t)res;
 }
 
-void ZMapper::unreserve_for_shared_awe(uintptr_t addr, size_t size) {
+void ZMapper::unreserve_for_shared_awe(const ZVirtualMemoryUntyped& vmem) {
   bool res = VirtualFree(
-    (void*)addr, // lpAddress
-    0,           // dwSize
-    MEM_RELEASE  // dwFreeType
+    vmem.addr(),         // lpAddress
+    0,                   // dwSize
+    MEM_RELEASE          // dwFreeType
     );
 
   if (!res) {
     fatal("Failed to unreserve memory: " PTR_FORMAT " %zuM (%d)",
-          addr, size / M, GetLastError());
+          vmem.start(), vmem.size() / M, GetLastError());
   }
 }
 
 void ZMapper::split_placeholder(zaddress_unsafe addr, size_t size) {
-  split_placeholder_untyped(untype(addr), size);
+  split_placeholder_untyped({untype(addr), size});
 }
 
-void ZMapper::split_placeholder_untyped(uintptr_t addr, size_t size) {
+void ZMapper::split_placeholder_untyped(const ZVirtualMemoryUntyped& vmem) {
   const bool res = VirtualFree(
-    (void*)addr,                           // lpAddress
-    size,                                  // dwSize
+    vmem.addr(),                           // lpAddress
+    vmem.size(),                           // dwSize
     MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER // dwFreeType
     );
 
   if (!res) {
-    fatal_error("Failed to split placeholder", addr, size);
+    fatal_error("Failed to split placeholder", vmem.start(), vmem.size());
   }
 }
 

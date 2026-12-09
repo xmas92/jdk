@@ -50,6 +50,22 @@ TEST(ZVirtualMemoryUntyped, accessors_and_split) {
   EXPECT_FALSE(first.overlaps(middle));
 }
 
+class ZVirtualMemoryConversionTest : public ZTest {};
+
+TEST_VM_F(ZVirtualMemoryConversionTest, round_trip) {
+  const size_t offset = 2 * ZGranuleSize;
+  const ZVirtualMemory typed(to_zoffset(offset), 3 * ZGranuleSize);
+  const ZVirtualMemoryUntyped raw = untype(typed);
+
+  EXPECT_EQ(raw.start(), ZAddressHeapBase + offset);
+  EXPECT_EQ(raw.size(), typed.size());
+  EXPECT_EQ(raw.to_typed(), typed);
+  EXPECT_EQ(untype(raw.to_typed()), raw);
+
+  EXPECT_TRUE(untype(ZVirtualMemory()).is_null());
+  EXPECT_TRUE(ZVirtualMemoryUntyped().to_typed().is_null());
+}
+
 TEST(ZVirtualMemory, is_null) {
   ZAddressOffsetLimitsSetter setter(size_t(16) * G * 1024);
 

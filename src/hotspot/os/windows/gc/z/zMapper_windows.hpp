@@ -30,6 +30,8 @@
 
 #include <Windows.h>
 
+class ZVirtualMemoryUntyped;
+
 class ZMapper : public AllStatic {
 private:
   // Create paging file mapping
@@ -49,10 +51,10 @@ private:
 
 public:
   // Reserve memory with a placeholder
-  static uintptr_t reserve(uintptr_t addr, size_t size);
+  static uintptr_t reserve(const ZVirtualMemoryUntyped& vmem);
 
   // Unreserve memory
-  static void unreserve(uintptr_t addr, size_t size);
+  static void unreserve(const ZVirtualMemoryUntyped& vmem);
 
   // Create and commit paging file mapping
   static HANDLE create_and_commit_paging_file_mapping(size_t size);
@@ -64,10 +66,10 @@ public:
   static HANDLE create_shared_awe_section();
 
   // Reserve memory attached to the shared AWE section
-  static uintptr_t reserve_for_shared_awe(HANDLE awe_section, uintptr_t addr, size_t size);
+  static uintptr_t reserve_for_shared_awe(HANDLE awe_section, const ZVirtualMemoryUntyped& vmem);
 
   // Unreserve memory attached to a shared AWE section
-  static void unreserve_for_shared_awe(uintptr_t addr, size_t size);
+  static void unreserve_for_shared_awe(const ZVirtualMemoryUntyped& vmem);
 
   // Split a placeholder
   //
@@ -76,7 +78,7 @@ public:
   // [addr, addr + size) needs to be a proper sub-placeholder of an existing
   // placeholder.
   static void split_placeholder(zaddress_unsafe addr, size_t size);
-  static void split_placeholder_untyped(uintptr_t addr, size_t size);
+  static void split_placeholder_untyped(const ZVirtualMemoryUntyped& vmem);
 
   // Coalesce a placeholder
   //

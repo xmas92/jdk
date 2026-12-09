@@ -63,6 +63,10 @@ inline ZVirtualMemoryUntyped::ZVirtualMemoryUntyped(uintptr_t start, size_t size
 inline ZVirtualMemoryUntyped::ZVirtualMemoryUntyped(const ZRange<uintptr_t, uintptr_t>& range)
   : ZRange(range) {}
 
+inline address ZVirtualMemoryUntyped::addr() const {
+  return reinterpret_cast<address>(start());
+}
+
 inline ZVirtualMemory ZVirtualMemoryUntyped::to_typed() const {
   if (is_null()) {
     return ZVirtualMemory();
@@ -70,6 +74,15 @@ inline ZVirtualMemory ZVirtualMemoryUntyped::to_typed() const {
 
   const zaddress_unsafe addr = to_zaddress_unsafe(start());
   return ZVirtualMemory(ZAddress::offset(addr), size());
+}
+
+inline ZVirtualMemoryUntyped untype(const ZVirtualMemory& vmem) {
+  if (vmem.is_null()) {
+    return ZVirtualMemoryUntyped();
+  }
+
+  const zaddress_unsafe addr = ZOffset::address_unsafe(vmem.start());
+  return ZVirtualMemoryUntyped(untype(addr), vmem.size());
 }
 
 #endif // SHARE_GC_Z_ZVIRTUALMEMORY_INLINE_HPP

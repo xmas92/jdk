@@ -43,7 +43,11 @@ public:
   ZVirtualMemoryUntyped(uintptr_t start, size_t size);
   ZVirtualMemoryUntyped(const ZRange<uintptr_t, uintptr_t>& range);
 
+  address addr() const;
+
   ZVirtualMemory to_typed() const;
 };
+
+ZVirtualMemoryUntyped untype(const ZVirtualMemory& vmem);
 
 #endif // SHARE_GC_Z_ZVIRTUALMEMORY_HPP

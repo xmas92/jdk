@@ -35,14 +35,14 @@
 class ZVirtualMemoryReserver : AllStatic {
 private:
   // Platform specific implementation
-  static bool pd_reserve(uintptr_t addr, size_t size);
-  static bool pd_split_reserved(uintptr_t addr, size_t split_size, size_t size);
-  static void pd_unreserve(uintptr_t addr, size_t size);
+  static bool pd_reserve(const ZVirtualMemoryUntyped& vmem);
+  static bool pd_split_reserved(const ZVirtualMemoryUntyped& vmem, size_t split_size);
+  static void pd_unreserve(const ZVirtualMemoryUntyped& vmem);
 
 public:
-  static bool reserve(uintptr_t addr, size_t size);
-  static bool split_reserved(uintptr_t addr, size_t split_size, size_t size);
-  static void unreserve(uintptr_t addr, size_t size);
+  static bool reserve(const ZVirtualMemoryUntyped& vmem);
+  static bool split_reserved(const ZVirtualMemoryUntyped& vmem, size_t split_size);
+  static void unreserve(const ZVirtualMemoryUntyped& vmem);
 };
 
 class ZVirtualMemoryWithHeapBaseReserver {
@@ -55,9 +55,9 @@ private:
 
   static size_t calculate_min_range(size_t size);
 
-  bool reserve_contiguous(uintptr_t addr, size_t size);
+  bool reserve_contiguous(const ZVirtualMemoryUntyped& vmem);
   bool reserve_contiguous(size_t size);
-  size_t reserve_discontiguous(uintptr_t start, size_t size, size_t min_range);
+  size_t reserve_discontiguous(const ZVirtualMemoryUntyped& vmem, size_t min_range);
   size_t reserve_discontiguous(size_t size);
 
   DEBUG_ONLY(size_t force_reserve_discontiguous(size_t size);)

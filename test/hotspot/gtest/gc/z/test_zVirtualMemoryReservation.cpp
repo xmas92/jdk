@@ -47,11 +47,11 @@ public:
     // Nothing to cleanup
   }
 
-  static bool can_reserve(uintptr_t addr, size_t size) {
-    char* const start = reinterpret_cast<char*>(addr);
-    char* const reserved = os::attempt_reserve_memory_at(start, size, mtTest);
+  static bool can_reserve(const ZVirtualMemoryUntyped& vmem) {
+    char* const start = reinterpret_cast<char*>(vmem.addr());
+    char* const reserved = os::attempt_reserve_memory_at(start, vmem.size(), mtTest);
     if (reserved != nullptr) {
-      os::release_memory(reserved, size);
+      os::release_memory(reserved, vmem.size());
     }
     return reserved == start;
   }
@@ -69,7 +69,7 @@ public:
     // Model two adjacent reservations
     ZArray<ZVirtualMemoryUntyped>* const ranges = reserver.reserved_ranges();
     const ZVirtualMemoryUntyped initial = ranges->first();
-    if (ZVirtualMemoryReserver::split_reserved(initial.start(), split_size, initial.size())) {
+    if (ZVirtualMemoryReserver::split_reserved(initial, split_size)) {
       ranges->at(0) = initial.first_part(split_size);
       ranges->append(initial.last_part(split_size));
 
@@ -91,18 +91,18 @@ public:
       // Verify that the tail was released to the OS.
       if (keep_size < size) {
         const ZVirtualMemoryUntyped tail = initial.last_part(keep_size);
-        ASSERT_TRUE(can_reserve(tail.start(), tail.size()));
+        ASSERT_TRUE(can_reserve(tail));
       }
     } else {
       // AWE reservations cannot be split, so create two independent allocations.
       reserver.unreserve_all();
       const ZVirtualMemoryUntyped first = initial.first_part(split_size);
       const ZVirtualMemoryUntyped second = initial.last_part(split_size);
-      if (!ZVirtualMemoryReserver::reserve(first.start(), first.size())) {
+      if (!ZVirtualMemoryReserver::reserve(first)) {
         GTEST_SKIP() << "Failed to reserve the first memory range";
       }
       ranges->append(first);
-      if (!ZVirtualMemoryReserver::reserve(second.start(), second.size())) {
+      if (!ZVirtualMemoryReserver::reserve(second)) {
         GTEST_SKIP() << "Failed to reserve the second memory range";
       }
       ranges->append(second);
@@ -127,7 +127,7 @@ public:
       // Only the tail beyond the retained native reservation was released.
       if (expected_keep_size < size) {
         const ZVirtualMemoryUntyped tail = initial.last_part(expected_keep_size);
-        ASSERT_TRUE(can_reserve(tail.start(), tail.size()));
+        ASSERT_TRUE(can_reserve(tail));
       }
     }
   }
@@ -207,7 +207,7 @@ public:
 
     ZVirtualMemoryWithHeapBaseReserver reserver2(reserver.heap_base());
 
-    const size_t reserved = reserver2.reserve_discontiguous(bottom, 4 * ZGranuleSize, ZGranuleSize);
+    const size_t reserved = reserver2.reserve_discontiguous({bottom, 4 * ZGranuleSize}, ZGranuleSize);
     ASSERT_LE(reserved, 3 * ZGranuleSize);
     if (reserved < 3 * ZGranuleSize) {
       GTEST_SKIP() << "Failed reserve_discontiguous"

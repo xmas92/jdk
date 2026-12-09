@@ -21,7 +21,7 @@
  * questions.
  */
 
-#include "gc/z/zAddress.inline.hpp"
+#include "gc/z/zVirtualMemory.inline.hpp"
 #include "gc/z/zVirtualMemoryManager.hpp"
 #include "logging/log.hpp"
 #ifdef LINUX
@@ -34,18 +34,18 @@ void ZVirtualMemoryReservation::pd_register_callbacks(ZVirtualMemoryRegistry* re
   // Does nothing
 }
 
-bool ZVirtualMemoryReserver::pd_reserve(uintptr_t addr, size_t size) {
+bool ZVirtualMemoryReserver::pd_reserve(const ZVirtualMemoryUntyped& vmem) {
   const int flags = MAP_ANONYMOUS|MAP_PRIVATE|MAP_NORESERVE LINUX_ONLY(|MAP_FIXED_NOREPLACE);
 
-  void* const res = mmap((void*)addr, size, PROT_NONE, flags, -1, 0);
+  void* const res = mmap(vmem.addr(), vmem.size(), PROT_NONE, flags, -1, 0);
   if (res == MAP_FAILED) {
     // Failed to reserve memory
     return false;
   }
 
-  if (res != (void*)addr) {
+  if (res != vmem.addr()) {
     // Failed to reserve memory at the requested address
-    munmap(res, size);
+    munmap(res, vmem.size());
     return false;
   }
 
@@ -53,12 +53,12 @@ bool ZVirtualMemoryReserver::pd_reserve(uintptr_t addr, size_t size) {
   return true;
 }
 
-bool ZVirtualMemoryReserver::pd_split_reserved(uintptr_t addr, size_t split_size, size_t size) {
+bool ZVirtualMemoryReserver::pd_split_reserved(const ZVirtualMemoryUntyped& vmem, size_t split_size) {
   // Any granule-aligned part of the reservation can be released independently.
   return true;
 }
 
-void ZVirtualMemoryReserver::pd_unreserve(uintptr_t addr, size_t size) {
-  const int res = munmap((void*)addr, size);
+void ZVirtualMemoryReserver::pd_unreserve(const ZVirtualMemoryUntyped& vmem) {
+  const int res = munmap(vmem.addr(), vmem.size());
   assert(res == 0, "Failed to unmap memory");
 }

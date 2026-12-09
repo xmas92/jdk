@@ -42,16 +42,20 @@ inline std::ostream& operator<<(std::ostream& str, const ZVirtualMemory& vmem) {
 }
 
 class ZAddressOffsetLimitsSetter {
-  friend class ZTest;
-
 private:
-  size_t _old_max;
-  size_t _old_mask;
-  size_t _old_upper_limit;
+  const uintptr_t _old_heap_base;
+  const size_t    _old_heap_base_shift;
+  const size_t    _old_offset_bits;
+  const size_t    _old_max;
+  const uintptr_t _old_mask;
+  const size_t    _old_upper_limit;
 
 public:
   ZAddressOffsetLimitsSetter(size_t zaddress_offset_max, size_t zaddress_offset_limit)
-    : _old_max(ZAddressOffsetMax),
+    : _old_heap_base(ZAddressHeapBase),
+      _old_heap_base_shift(ZAddressHeapBaseShift),
+      _old_offset_bits(ZAddressOffsetBits),
+      _old_max(ZAddressOffsetMax),
       _old_mask(ZAddressOffsetMask),
       _old_upper_limit(ZAddressOffsetUpperLimit) {
     ZAddressOffsetMax = zaddress_offset_max;
@@ -63,6 +67,9 @@ public:
     : ZAddressOffsetLimitsSetter(zaddress_offset_max, zaddress_offset_max) {}
 
   ~ZAddressOffsetLimitsSetter() {
+    ZAddressHeapBase = _old_heap_base;
+    ZAddressHeapBaseShift = _old_heap_base_shift;
+    ZAddressOffsetBits = _old_offset_bits;
     ZAddressOffsetMax = _old_max;
     ZAddressOffsetMask = _old_mask;
     ZAddressOffsetUpperLimit = _old_upper_limit;
@@ -120,8 +127,30 @@ public:
   };
 
 private:
-  ZAddressOffsetLimitsSetter _zaddress_offset_max_setter;
+  ZAddressOffsetLimitsSetter _zaddress_offset_limits_setter;
   unsigned int               _rand_seed;
+
+  static size_t initialize() {
+    if (!is_os_supported()) {
+      return ZAddressOffsetMax;
+    }
+
+    // Initialize before the limits setter captures the heap layout. This may
+    // only be done once per process.
+    static const bool initialized = []() {
+      ZInitialize::pd_initialize();
+      ZNUMA::pd_initialize();
+      ZGlobalsPointers::initialize();
+
+      assert(MaxHeapSize > 0, "Expecting heap size to be initialized");
+      const size_t heap_base_shift = MAX2(ZAddressHeapBaseMinShift, size_t(log2i_ceil(MaxHeapSize)));
+      const uintptr_t heap_base = uintptr_t(1) << heap_base_shift;
+      ZGlobalsPointers::set_heap_limits(heap_base, heap_base + heap_base);
+      return true;
+    }();
+
+    return ZAddressOffsetMax;
+  }
 
   void skip_all_tests() {
     // Skipping from the constructor currently works, but according to the
@@ -133,45 +162,13 @@ private:
 
 protected:
   ZTest()
-    : _zaddress_offset_max_setter(ZAddressOffsetMax),
+    : _zaddress_offset_limits_setter(initialize()),
       _rand_seed(static_cast<unsigned int>(::testing::UnitTest::GetInstance()->random_seed())) {
     if (!is_os_supported()) {
       // If the OS does not support ZGC do not run initialization, as it may crash the VM.
       skip_all_tests();
       return;
     }
-
-    // Initialize ZGC subsystems for gtests, may only be called once per process.
-    static bool runs_once = [&]() {
-      ZInitialize::pd_initialize();
-      ZNUMA::pd_initialize();
-      ZGlobalsPointers::initialize();
-
-      auto initialize_heap_settings = [&]() {
-        assert(MaxHeapSize > 0, "Expecting heap size to be initialized");
-        for (size_t heap_base_shift = ZAddressHeapBaseMinShift;
-            heap_base_shift <= ZAddressHeapBaseMaxShift;
-            heap_base_shift++) {
-          const size_t heap_base = uintptr_t(1) << heap_base_shift;
-          const size_t max_offset = (size_t)heap_base;
-          if (MaxHeapSize <= max_offset) {
-            ZGlobalsPointers::set_heap_limits(heap_base, heap_base + size_t(heap_base));
-            return true;
-          }
-        }
-
-        return false;
-      };
-
-      GTEST_EXPECT_TRUE(initialize_heap_settings()) << "Failed to setup test fixture";
-
-      // ZGlobalsPointers::set_heap_limits() sets ZAddressOffsetMax and ZAddressOffsetUpperLimit,
-      // make sure the first test fixture invocation has a correct ZAddressOffsetLimitsSetter.
-      _zaddress_offset_max_setter._old_max = ZAddressOffsetMax;
-      _zaddress_offset_max_setter._old_mask = ZAddressOffsetMask;
-      _zaddress_offset_max_setter._old_upper_limit = ZAddressOffsetMax;
-      return true;
-    }();
   }
 
   int random() {

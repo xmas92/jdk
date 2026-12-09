@@ -83,9 +83,9 @@ static size_t probe_heap_base_max_shift() {
 
   log_debug_p(gc, init)("Probing address space for the highest valid shift: %zu", max_heap_base_shift);
 
-  return MAX2(max_heap_base_shift, MINIMUM_MAX_HEAP_BASE_SHIFT);
+  return max_heap_base_shift;
 }
 
 size_t ZPlatformHeapBaseMaxShift() {
-  return probe_heap_base_max_shift();
+  return clamp(probe_heap_base_max_shift(), MINIMUM_MAX_HEAP_BASE_SHIFT, MAXIMUM_MAX_HEAP_BASE_SHIFT);
 }

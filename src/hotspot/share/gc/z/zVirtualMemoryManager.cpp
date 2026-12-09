@@ -52,8 +52,8 @@ bool ZVirtualMemoryReserver::reserve(uintptr_t addr, size_t size) {
   return true;
 }
 
-void ZVirtualMemoryReserver::split_reserved(uintptr_t addr, size_t split_size, size_t size) {
-  pd_split_reserved(addr, split_size, size);
+bool ZVirtualMemoryReserver::split_reserved(uintptr_t addr, size_t split_size, size_t size) {
+  return pd_split_reserved(addr, split_size, size);
 }
 
 void ZVirtualMemoryReserver::unreserve(uintptr_t addr, size_t size) {
@@ -394,14 +394,15 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
   if (offset > 0) {
     const ZVirtualMemoryUntyped& vmem = _reserved_ranges.at(index);
 
-    // Mainly a call to Windows that the memory reservation is split
-    ZVirtualMemoryReserver::split_reserved(vmem._start, offset, vmem._size);
+    if (ZVirtualMemoryReserver::split_reserved(vmem._start, offset, vmem._size)) {
+      // Unreserve the surplus
+      do_unreserve(vmem._start + offset, vmem._size - offset);
 
-    // Unreserve the surplus
-    do_unreserve(vmem._start + offset, vmem._size - offset);
+      // Re-register the area that was shrunk
+      _reserved_ranges.at(index) = ZVirtualMemoryUntyped{vmem._start, offset};
+    }
 
-    // Re-register the area that was shrunk
-    _reserved_ranges.at(index) = ZVirtualMemoryUntyped{vmem._start, offset};
+    // If splitting is unsupported, retain the whole reservation.
 
     // Unreserve the rest
     index++;
@@ -418,8 +419,8 @@ size_t ZVirtualMemoryAdaptiveReserver::unreserve_after(size_t keep_size) {
 
   z_assert_capture_64(keep_size, unreserved, before, index, offset, _reserved_ranges.length());
 
-  postcond(keep_size + unreserved == before);
-  postcond(reserved() == keep_size);
+  postcond(reserved() + unreserved == before);
+  postcond(reserved() >= keep_size);
 
   return unreserved;
 }
@@ -575,8 +576,6 @@ ZVirtualMemoryManager::ZVirtualMemoryManager(size_t max_capacity)
     return;
   }
 
-  const size_t size_for_partitions = MIN2(reserved, desired_for_partitions);
-
   size_t unreserved;
   if (desired_for_multi_partition > 0 && reserved == desired) {
     // Can have multi-partitions
@@ -584,8 +583,11 @@ ZVirtualMemoryManager::ZVirtualMemoryManager(size_t max_capacity)
     unreserved = 0;
   } else {
     // Failed to reserve enough memory for multi-partition, unreserve unused memory
-    unreserved = reserver.unreserve_after(size_for_partitions);
+    unreserved = reserver.unreserve_after(MIN2(reserved, desired_for_partitions));
   }
+
+  const size_t used_reserve = reserved - unreserved;
+  const size_t size_for_partitions = _is_multi_partition_enabled ? desired_for_partitions : used_reserve;
 
   // Now lock down the heap limits to the reserved spaces selected by the reserver
   ZGlobalsPointers::set_heap_limits(reserver.heap_base(), reserver.end());
@@ -604,7 +606,6 @@ ZVirtualMemoryManager::ZVirtualMemoryManager(size_t max_capacity)
 
   assert(reservation.is_empty(), "Must have handled all reserved memory");
 
-  const size_t used_reserve = reserved - unreserved;
   const double heap_ratio = static_cast<double>(used_reserve) / static_cast<double>(max_capacity);
   const uintptr_t lowest_offset = untype(lowest_available_address(0));
   const bool is_contiguous = this->is_contiguous();

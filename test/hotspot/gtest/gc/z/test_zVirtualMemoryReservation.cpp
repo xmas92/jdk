@@ -25,13 +25,13 @@
 #include "gc/z/zArguments.hpp"
 #include "gc/z/zGlobals.hpp"
 #include "gc/z/zInitialize.hpp"
-#include "gc/z/zLargePages.hpp"
 #include "gc/z/zList.inline.hpp"
 #include "gc/z/zNUMA.inline.hpp"
 #include "gc/z/zUtils.hpp"
 #include "gc/z/zValue.inline.hpp"
 #include "gc/z/zVirtualMemoryManager.inline.hpp"
 #include "runtime/os.hpp"
+#include "utilities/align.hpp"
 #include "zunittest.hpp"
 
 class ZVirtualMemoryReservationTest : public ZTest {
@@ -47,13 +47,16 @@ public:
     // Nothing to cleanup
   }
 
-  void test_unreserve_after(size_t keep_size) {
-#ifdef WINDOWS
-    if (ZLargePages::is_enabled()) {
-      GTEST_SKIP() << "Partial release of AWE reservations is unsupported";
+  static bool can_reserve(uintptr_t addr, size_t size) {
+    char* const start = reinterpret_cast<char*>(addr);
+    char* const reserved = os::attempt_reserve_memory_at(start, size, mtTest);
+    if (reserved != nullptr) {
+      os::release_memory(reserved, size);
     }
-#endif
+    return reserved == start;
+  }
 
+  void test_unreserve_after(size_t keep_size) {
     const size_t size = 8 * ZGranuleSize;
     const size_t split_size = size / 2;
     ZVirtualMemoryAdaptiveReserver reserver;
@@ -63,32 +66,66 @@ public:
       GTEST_SKIP() << "Failed to reserve a single memory range";
     }
 
-    EXPECT_EQ(reserver.unreserve_after(size), size_t(0));
-
-    // Split at split_size and unreserve the tail, modeled reservation as two adjacent reservations
+    // Model two adjacent reservations
     ZArray<ZVirtualMemoryUntyped>* const ranges = reserver.reserved_ranges();
     const ZVirtualMemoryUntyped initial = ranges->first();
-    ZVirtualMemoryReserver::split_reserved(initial._start, split_size, size);
-    ranges->at(0)._size = split_size;
-    ranges->append({initial._start + split_size, size - split_size});
+    if (ZVirtualMemoryReserver::split_reserved(initial._start, split_size, size)) {
+      ranges->at(0)._size = split_size;
+      ranges->append({initial._start + split_size, size - split_size});
 
-    EXPECT_EQ(reserver.unreserve_after(keep_size), size - keep_size);
-    EXPECT_EQ(reserver.reserved(), keep_size);
-    EXPECT_EQ(reserver.bottom(), initial._start);
-    EXPECT_EQ(reserver.end(), initial._start + keep_size);
-    ASSERT_EQ(ranges->length(), 1);
-    EXPECT_EQ(ranges->first()._size, keep_size);
-
-    // Verify that the tail was released to the OS
-    char* const tail = reinterpret_cast<char*>(initial._start + keep_size);
-    const size_t tail_size = size - keep_size;
-    char* const reclaimed = os::attempt_reserve_memory_at(tail, tail_size, mtTest);
-    ZOnScopeExit release_reclaimed([&]() {
-      if (reclaimed != nullptr) {
-        os::release_memory(reclaimed, tail_size);
+      EXPECT_EQ(reserver.unreserve_after(size), size_t(0));
+      EXPECT_EQ(reserver.unreserve_after(keep_size), size - keep_size);
+      EXPECT_EQ(reserver.reserved(), keep_size);
+      EXPECT_EQ(reserver.bottom(), initial._start);
+      EXPECT_EQ(reserver.end(), initial._start + keep_size);
+      if (keep_size <= split_size) {
+        ASSERT_EQ(ranges->length(), 1);
+        EXPECT_EQ(ranges->first()._size, keep_size);
+      } else {
+        ASSERT_EQ(ranges->length(), 2);
+        EXPECT_EQ(ranges->first()._size, split_size);
+        EXPECT_EQ(ranges->last()._start, initial._start + split_size);
+        EXPECT_EQ(ranges->last()._size, keep_size - split_size);
       }
-    });
-    ASSERT_EQ(reclaimed, tail);
+
+      // Verify that the tail was released to the OS.
+      if (keep_size < size) {
+        ASSERT_TRUE(can_reserve(initial._start + keep_size, size - keep_size));
+      }
+    } else {
+      // AWE reservations cannot be split, so create two independent allocations.
+      reserver.unreserve_all();
+      if (!ZVirtualMemoryReserver::reserve(initial._start, split_size)) {
+        GTEST_SKIP() << "Failed to reserve the first memory range";
+      }
+      ranges->append({initial._start, split_size});
+      if (!ZVirtualMemoryReserver::reserve(initial._start + split_size, size - split_size)) {
+        GTEST_SKIP() << "Failed to reserve the second memory range";
+      }
+      ranges->append({initial._start + split_size, size - split_size});
+
+      // Retention rounds up to a whole native reservation.
+      const size_t expected_keep_size = align_up(keep_size, split_size);
+      EXPECT_EQ(reserver.unreserve_after(size), size_t(0));
+      EXPECT_EQ(reserver.unreserve_after(keep_size), size - expected_keep_size);
+      EXPECT_EQ(reserver.reserved(), expected_keep_size);
+      EXPECT_EQ(reserver.bottom(), initial._start);
+      EXPECT_EQ(reserver.end(), initial._start + expected_keep_size);
+      if (expected_keep_size == split_size) {
+        ASSERT_EQ(ranges->length(), 1);
+        EXPECT_EQ(ranges->first()._size, split_size);
+      } else {
+        ASSERT_EQ(ranges->length(), 2);
+        EXPECT_EQ(ranges->first()._size, split_size);
+        EXPECT_EQ(ranges->last()._start, initial._start + split_size);
+        EXPECT_EQ(ranges->last()._size, split_size);
+      }
+
+      // Only the tail beyond the retained native reservation was released.
+      if (expected_keep_size < size) {
+        ASSERT_TRUE(can_reserve(initial._start + expected_keep_size, size - expected_keep_size));
+      }
+    }
   }
 
   void test_reserve_discontiguous_and_coalesce() {
@@ -210,4 +247,8 @@ TEST_VM_F(ZVirtualMemoryReservationTest, unreserve_after_inside_reservation) {
 
 TEST_VM_F(ZVirtualMemoryReservationTest, unreserve_after_reservation_boundary) {
   test_unreserve_after(4 * ZGranuleSize);
+}
+
+TEST_VM_F(ZVirtualMemoryReservationTest, unreserve_after_inside_last_reservation) {
+  test_unreserve_after(6 * ZGranuleSize);
 }

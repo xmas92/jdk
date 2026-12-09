@@ -53,8 +53,9 @@ bool ZVirtualMemoryReserver::pd_reserve(uintptr_t addr, size_t size) {
   return true;
 }
 
-void ZVirtualMemoryReserver::pd_split_reserved(uintptr_t addr, size_t split_size, size_t size) {
-  // Does nothing
+bool ZVirtualMemoryReserver::pd_split_reserved(uintptr_t addr, size_t split_size, size_t size) {
+  // Any granule-aligned part of the reservation can be released independently.
+  return true;
 }
 
 void ZVirtualMemoryReserver::pd_unreserve(uintptr_t addr, size_t size) {

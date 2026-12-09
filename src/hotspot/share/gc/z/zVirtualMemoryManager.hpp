@@ -36,12 +36,12 @@ class ZVirtualMemoryReserver : AllStatic {
 private:
   // Platform specific implementation
   static bool pd_reserve(uintptr_t addr, size_t size);
-  static void pd_split_reserved(uintptr_t addr, size_t split_size, size_t size);
+  static bool pd_split_reserved(uintptr_t addr, size_t split_size, size_t size);
   static void pd_unreserve(uintptr_t addr, size_t size);
 
 public:
   static bool reserve(uintptr_t addr, size_t size);
-  static void split_reserved(uintptr_t addr, size_t split_size, size_t size);
+  static bool split_reserved(uintptr_t addr, size_t split_size, size_t size);
   static void unreserve(uintptr_t addr, size_t size);
 };
 

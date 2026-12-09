@@ -36,7 +36,7 @@ class ZVirtualMemoryReserverImpl : public CHeapObj<mtGC> {
 public:
   virtual void register_callbacks(ZVirtualMemoryRegistry* registry) {}
   virtual bool reserve(uintptr_t addr, size_t size) = 0;
-  virtual void split_reserved(uintptr_t addr, size_t split_size, size_t size) = 0;
+  virtual bool split_reserved(uintptr_t addr, size_t split_size, size_t size) = 0;
   virtual void unreserve(uintptr_t addr, size_t size) = 0;
 };
 
@@ -177,8 +177,9 @@ private:
     return res == addr;
   }
 
-  virtual void split_reserved(uintptr_t addr, size_t split_size, size_t /* size - unused */) {
+  virtual bool split_reserved(uintptr_t addr, size_t split_size, size_t /* size - unused */) {
     ZMapper::split_placeholder_untyped(addr, split_size);
+    return true;
   }
 
   virtual void unreserve(uintptr_t addr, size_t size) {
@@ -200,20 +201,12 @@ private:
     return res == addr;
   }
 
-  virtual void split_reserved(uintptr_t addr, size_t split_size, size_t size) {
-    // Does nothing
+  virtual bool split_reserved(uintptr_t addr, size_t split_size, size_t size) {
+    // AWE reservations must be retained or released as a whole.
+    return false;
   }
 
   virtual void unreserve(uintptr_t addr, size_t size) {
-    // TODO: VirtualFree with MEM_RELEASE only works for the whole reservation
-    //       returned by VirtualAlloc2, and requires the base to be the same,
-    //       and size to be 0. As such this will not work when a split
-    //       reservation is unreserved. Currently we only unreserve all, where
-    //       this works, or the end, where this does not work, but is benign. We
-    //       do not currently unreserve start of a reservation where size is
-    //       less than the reserved size. But this means we may end up holding
-    //       on to virtual address space which we no longer account for in our
-    //       reserver or NMT. We might want to fix this in the future.
     ZMapper::unreserve_for_shared_awe(addr, size);
   }
 
@@ -243,7 +236,7 @@ bool ZVirtualMemoryReserver::pd_reserve(uintptr_t addr, size_t size) {
   return _impl->reserve(addr, size);
 }
 
-void ZVirtualMemoryReserver::pd_split_reserved(uintptr_t addr, size_t split_size, size_t size) {
+bool ZVirtualMemoryReserver::pd_split_reserved(uintptr_t addr, size_t split_size, size_t size) {
   return _impl->split_reserved(addr, split_size, size);
 }
 

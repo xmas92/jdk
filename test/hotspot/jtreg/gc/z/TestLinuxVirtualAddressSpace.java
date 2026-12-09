@@ -40,6 +40,14 @@ package gc.z;
  */
 
 /*
+ * @test id=FallbackHigher
+ * @summary Tests ZGC heap reservation fallback above the preferred heap base
+ * @library /test/lib
+ * @requires !jdk.static & vm.flagless & vm.gc.Z & os.family == "linux" & os.simpleArch == "x64"
+ * @run driver gc.z.TestLinuxVirtualAddressSpace ScenarioFallbackHigher
+ */
+
+/*
  * @test id=ScenarioBlockPreferred
  * @summary Tests linux virtual address space and ZGC heap reservation interactions
  * @library /test/lib
@@ -194,6 +202,29 @@ public class TestLinuxVirtualAddressSpace {
                 error("Reserved Space Span above reserved range.");
             }
             oa.shouldMatch("Reserved Space Type: \\w+/\\w+/Degraded");
+        }
+    }
+
+    public static class ScenarioFallbackHigher extends ScenarioBase {
+        static final long top = 1L << 43;
+        static final long bottom = 1L << 34;
+
+        public ScenarioFallbackHigher() {
+            super(List.of(new Range(bottom, top)));
+        }
+
+        void analyze(OutputAnalyzer oa) {
+            // All candidates at or below the preferred base are blocked.
+            var pattern = Pattern.compile("Attempting Heap Base \\(Desired Size\\): (0x\\w+)");
+            var matcher = pattern.matcher(oa.getStdout());
+            if (!matcher.find() || Long.decode(matcher.group(1)) >= top) {
+                error("Initial heap base must be below the unblocked range.");
+            }
+
+            var range = parseReservedSpaceSpan(oa);
+            if (range.start < top) {
+                error("Reserved Space Span below the unblocked range.");
+            }
         }
     }
 

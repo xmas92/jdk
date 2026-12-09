@@ -67,6 +67,7 @@ inline void Handle::replace(oop obj) {
                          is_##type##_noinline)
 
 DEF_HANDLE_CONSTR(instance)
+DEF_HANDLE_CONSTR_BASE(value, instance)
 DEF_HANDLE_CONSTR_BASE(stackChunk, instance)
 DEF_HANDLE_CONSTR(array)
 DEF_HANDLE_CONSTR_BASE(objArray, array)

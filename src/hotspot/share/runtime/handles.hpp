@@ -132,6 +132,7 @@ class Handle {
 #define DEF_HANDLE(type) DEF_HANDLE_IMPL(type##Handle, type##Oop, Handle)
 
 DEF_HANDLE(instance)
+DEF_HANDLE_BASE(value, instance)
 DEF_HANDLE_BASE(stackChunk, instance)
 DEF_HANDLE(array)
 DEF_HANDLE_BASE(objArray, array)

@@ -26,16 +26,13 @@
 
 #include "gc/z/zContinuation.hpp"
 
-#include "classfile/javaClasses.hpp"
 #include "gc/z/zAddress.inline.hpp"
-#include "gc/z/zHeap.inline.hpp"
 #include "gc/z/zStackChunkGCData.inline.hpp"
 #include "oops/oop.inline.hpp"
 
 inline bool ZContinuation::requires_barriers(const ZHeap* heap, stackChunkOop chunk) {
-  if (!heap->is_allocating(to_zaddress(chunk))) {
-    // An object that isn't allocating, is visible from GC tracing. Such
-    // stack chunks require barriers.
+  if (chunk->is_gc_mode()) {
+    // The chunk has been transformed, and requires barriers.
     return true;
   }
 

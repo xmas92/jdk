@@ -91,8 +91,8 @@ const ZGeneration* ZPage::generation() const {
 }
 
 void ZPage::reset_seqnum() {
-  _seqnum.store_relaxed(generation()->seqnum());
-  _seqnum_other.store_relaxed(ZGeneration::generation(_generation_id == ZGenerationId::young ? ZGenerationId::old : ZGenerationId::young)->seqnum());
+  _seqnum = generation()->seqnum();
+  _seqnum_other = ZGeneration::generation(_generation_id == ZGenerationId::young ? ZGenerationId::old : ZGenerationId::young)->seqnum();
 }
 
 void ZPage::remset_alloc() {

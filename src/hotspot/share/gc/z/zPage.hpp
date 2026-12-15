@@ -45,8 +45,8 @@ private:
   const ZPageType               _type;
   ZGenerationId                 _generation_id;
   ZPageAge                      _age;
-  Atomic<uint32_t>              _seqnum;
-  Atomic<uint32_t>              _seqnum_other;
+  uint32_t                      _seqnum;
+  uint32_t                      _seqnum_other;
   const uint32_t                _single_partition_id;
   const ZVirtualMemory          _virtual;
   Atomic<zoffset_end>           _top;

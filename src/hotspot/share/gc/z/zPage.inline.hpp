@@ -188,7 +188,7 @@ inline bool ZPage::dec_relocation_target_ref_count() {
 }
 
 inline uint32_t ZPage::seqnum() const {
-  return _seqnum.load_relaxed();
+  return _seqnum;
 }
 
 inline bool ZPage::is_allocating() const {
